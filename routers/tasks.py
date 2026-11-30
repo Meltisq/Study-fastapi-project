@@ -1,7 +1,11 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
 from pydantic import BaseModel, Field
 from typing import Annotated
-from database import cursor, get_tasks, add_task, update_task as db_update_task, delete_task as db_delete_task
+
+from database import get_db
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from models import Task 
 
 
 router = APIRouter(
@@ -31,45 +35,47 @@ def get_all_tasks(
     search: Annotated[
         str | None, 
         Query(description="Search by title")
-    ] = None
+    ] = None, db: Session = Depends(get_db)
 ):
     
     filtered_tasks = []
+    tasks = db.scalars(select(Task)).all()
     
-    if search is None:
-        return get_tasks()
-    
-    else:
-        for task in get_tasks():
-            if search.lower() in task[1].lower():
+    if search is not None:
+        for task in tasks:
+            if search.lower() in task.title.lower():
                 filtered_tasks.append(task)
+            
+        return filtered_tasks
+    return tasks
+            
                 
-    return filtered_tasks
-
-
 @router.get("/{task_id}")
-def read_task(task_id: int):
-    
-    for item in get_tasks():
-        if item[0] == task_id:
-            return item
+def read_task(task_id: int, db: Session = Depends(get_db)):
 
-    raise HTTPException(
-        status_code=404,
-        detail="This task does not exist!"
-    )
+    task = db.get(Task, task_id)
+    
+    
+    if task is None:
+        raise HTTPException(
+                status_code=404,
+                detail="This task does not exist!"
+            )
+    return task
 
 
 @router.post("", status_code=201)
-def create_task(task: TaskCreate):
-    task_dict = task.model_dump()
-    add_task(task.title, task.priority, task.is_completed)
-    id_task = cursor.lastrowid
+def create_task(task: TaskCreate, db: Session = Depends(get_db)):
+    new_task = Task(**task.model_dump())
+
+    db.add(new_task)
+    db.commit()
+    db.refresh(new_task)
     
     return {
         "message": "Task created!",
         "task": {
-            "id": id_task,
+            "id": new_task.id,
             "title": task.title,
             "priority": task.priority,
             "is_completed": task.is_completed

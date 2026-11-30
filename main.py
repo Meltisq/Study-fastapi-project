@@ -3,7 +3,7 @@ from routers.tasks import router
 from database import Base, engine
 from models import Task
 
-Base.metadata.create_all(engine)
+Base.metadata.create_all(bind=engine)
 
 app = FastAPI()
 

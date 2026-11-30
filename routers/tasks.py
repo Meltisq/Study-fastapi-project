@@ -84,35 +84,45 @@ def create_task(task: TaskCreate, db: Session = Depends(get_db)):
 
 
 @router.put("/{task_id}")
-def update_task(task_id: int, task: TaskCreate):
-    
-    for item in get_tasks():
-        if item[0] == task_id:
-            db_update_task(task.title, task.priority, task.is_completed, task_id)
+def update_task(task_id: int, task_data: TaskCreate, db: Session = Depends(get_db)):
 
-            return {
-                "message": "Task updated!",
-                "task": {
-                    "id": task_id,
-                    "title": task.title,
-                    "priority": task.priority,
-                    "is_completed": task.is_completed
-                }
-            }
+    task = db.get(Task, task_id)
     
-    raise HTTPException(status_code=404)
+    if task is None:
+        raise HTTPException(status_code=404, detail =" This task does not exist!")
+    task.title, task.priority, task.is_completed = task_data.title, task_data.priority, task_data.is_completed
 
+    db.commit()
+
+    return {
+        "message": "Task updated!",
+        "task": {
+            "id": task_id,
+            "title": task.title,
+            "priority": task.priority,
+            "is_completed": task.is_completed
+        }
+    }
+
+    
 @router.delete("/{task_id}")
-def delete_task(task_id: int):
+def delete_task(task_id: int, db: Session = Depends(get_db)):
+
+    task = db.get(Task, task_id)
     
-    for item in get_tasks():
-        if item[0] == task_id:
-            db_delete_task(task_id)
-            return {"message": "Task removed!",
-                    "task": item
-            }
-            
-    raise HTTPException(
-        status_code=404,
-        detail="This task does not exist! "
-    )
+    if task is None:
+        raise HTTPException(status_code=404, detail="This task does not exist! ")
+
+    deleted_task = {
+    "id": task.id,
+    "title": task.title,
+    "priority": task.priority,
+    "is_completed": task.is_completed
+    }
+    
+    db.delete(task)
+    db.commit()
+
+    return {"message": "Task removed!",
+            "task": deleted_task
+        }
